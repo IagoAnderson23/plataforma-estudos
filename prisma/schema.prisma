@@ -1,0 +1,204 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  matricula    String?  @unique
+  passwordHash String
+  name         String
+  role         String   @default("STUDENT")
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  progress          StudentProgress[]
+  quizAttempts      QuizAttempt[]
+  flashcardProgress FlashcardProgress[]
+  uploadedMaterials Material[] @relation("UploadedBy")
+}
+
+model Subject {
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  modules   Module[]
+  materials Material[]
+}
+
+model Module {
+  id        String   @id @default(cuid())
+  subjectId String
+  subject   Subject  @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  name      String
+  order     Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  contents  Content[]
+  materials Material[]
+}
+
+model Content {
+  id               String   @id @default(cuid())
+  moduleId         String
+  module           Module   @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  title            String
+  subtitle         String?
+  body             String
+  summary          String?
+  status           String   @default("DRAFT")
+  order            Int      @default(0)
+  generatedByAi    Boolean  @default(false)
+  sourceMaterialId String?
+  publishedAt      DateTime?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  materials  Material[]
+  references Reference[]
+  quiz       Quiz?
+  flashcards Flashcard[]
+  progress   StudentProgress[]
+}
+
+model Material {
+  id                String   @id @default(cuid())
+  title             String
+  description       String?
+  filePath          String
+  mimeType          String?
+  status            String   @default("DRAFT")
+  subjectId         String
+  subject           Subject  @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  moduleId          String?
+  module            Module?  @relation(fields: [moduleId], references: [id], onDelete: SetNull)
+  contentId         String?
+  content           Content? @relation(fields: [contentId], references: [id], onDelete: SetNull)
+  uploadedById      String
+  uploadedBy        User     @relation("UploadedBy", fields: [uploadedById], references: [id])
+  publicToStudents  Boolean  @default(false)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
+
+model Reference {
+  id        String   @id @default(cuid())
+  contentId String
+  content   Content  @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  type      String
+  citation  String
+  url       String?
+  createdAt DateTime @default(now())
+}
+
+model Quiz {
+  id        String   @id @default(cuid())
+  contentId String   @unique
+  content   Content  @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  title     String
+  createdAt DateTime @default(now())
+
+  questions Question[]
+  attempts  QuizAttempt[]
+}
+
+model Question {
+  id          String   @id @default(cuid())
+  quizId      String
+  quiz        Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  statement   String
+  type        String   @default("MULTIPLE_CHOICE")
+  difficulty  String   @default("medio")
+  topic       String?
+  explanation String?
+  order       Int      @default(0)
+  createdAt   DateTime @default(now())
+
+  answers     Answer[]
+  quizAnswers QuizAnswer[]
+}
+
+model Answer {
+  id         String   @id @default(cuid())
+  questionId String
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  text       String
+  isCorrect  Boolean  @default(false)
+  order      Int      @default(0)
+
+  quizAnswers QuizAnswer[]
+}
+
+model Flashcard {
+  id        String   @id @default(cuid())
+  contentId String
+  content   Content  @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  front     String
+  back      String
+  createdAt DateTime @default(now())
+
+  progress FlashcardProgress[]
+}
+
+model QuizAttempt {
+  id             String   @id @default(cuid())
+  studentId      String
+  student        User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  quizId         String
+  quiz           Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  totalQuestions Int
+  correct        Int
+  percentage     Int
+  startedAt      DateTime @default(now())
+  finishedAt     DateTime?
+
+  answers QuizAnswer[]
+}
+
+model QuizAnswer {
+  id         String      @id @default(cuid())
+  attemptId  String
+  attempt    QuizAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  questionId String
+  question   Question    @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  answerId   String?
+  answer     Answer?     @relation(fields: [answerId], references: [id], onDelete: SetNull)
+  isCorrect  Boolean
+}
+
+model StudentProgress {
+  id          String   @id @default(cuid())
+  studentId   String
+  student     User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  contentId   String
+  content     Content  @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  completed   Boolean  @default(false)
+  completedAt DateTime?
+  updatedAt   DateTime @updatedAt
+
+  @@unique([studentId, contentId])
+}
+
+model FlashcardProgress {
+  id            String    @id @default(cuid())
+  studentId     String
+  student       User      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  flashcardId   String
+  flashcard     Flashcard @relation(fields: [flashcardId], references: [id], onDelete: Cascade)
+  difficulty    String    @default("MEDIUM")
+  reviewedAt    DateTime  @default(now())
+  timesReviewed Int       @default(1)
+
+  @@unique([studentId, flashcardId])
+}
